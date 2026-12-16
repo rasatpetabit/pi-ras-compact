@@ -1,8 +1,9 @@
 # Local compaction decision service
 
-This is the server behind pi-jev's local backend (`config/jev.backend.toml`): a gpu-host unit
+This is the server behind pi-jev's local backend (`config/jev.backend.toml`, a deployment config
+that is not part of this standalone package): a gpu-host unit
 `openjev-decision-service`, port 18360, reached from the client-host through `jev-local-relay.service`
-(`../relay/ssh_exec_relay.py`). The files here were copied byte-identical from the running release
+(`../relay/ssh_exec_relay.py`, likewise not part of this standalone package). The files here were copied byte-identical from the running release
 (`/var/lib/jev-models/release-candidates-v11/` on the gpu-host: server.py 45eb48d1,
 candidates.py 5c7f25c3, clm_schema.py 52cec58a). They were copied on 2026-09-28 from the retired
 pi-smart-compact prototype, which is deleted; nothing depends on it. The gpu-host launcher is

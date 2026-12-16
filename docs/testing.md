@@ -1,13 +1,14 @@
 # Jev checks
 
-Run commands from the package root (`pi-jev/` in this repository). `npm test` unsets `JEV_TELEMETRY_SOURCE` and
+Run commands from the package root (the root of this repository). `npm test` unsets `JEV_TELEMETRY_SOURCE` and
 `JEV_TELEMETRY_EVAL_DIR` before the Node suites. Those variables belong to eval harnesses;
 leaving them set would write the suite into the eval ledger.
 
 Node's test runner is the runner. `--test-concurrency=4` is the measured bound that finishes
 this suite without `ERR_WORKER_INIT_FAILED`. There is no separate CI workflow and no time
 limit encoded here: re-time a run with `time` when a change is suspected of being slow.
-The runs measured for this bound are in `docs/test-process-sensitivity.txt`.
+The runs measured for this bound are in `docs/test-process-sensitivity.txt`, which is not shipped
+in this standalone package.
 Do not add a skip, a retry, or a weaker assertion because a prerequisite is missing.
 
 ## Development-checkout commands
@@ -70,7 +71,10 @@ the old rule visible. When a digest fails:
 These commands do not start a GPU, a provider, or a headless Pi session. They do not prove
 live H2O or OpenJev quality. Live and eval entry points, with their own prerequisites, are
 the harnesses under `eval/` and `scripts/` named by `README.md` (replay-local, the H2O
-cutover probe, charter-referent, external-bench, compactbench). `eval/cache/README.md` is
+cutover probe, charter-referent, external-bench, compactbench). This standalone package ships none
+of those harnesses: its `scripts/` holds only the label-samples, tree-hash and release
+export/verify scripts, and `eval/` is not exported (`scripts/export-public-release.mts`).
+`eval/cache/README.md` is
 the cache measurement harness; `npm run test:controller` is only its offline acceptance.
 
 The public snapshot omits private configuration and evaluation receipts. Existing conditional

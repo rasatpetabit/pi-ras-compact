@@ -23,6 +23,19 @@ or reference the package in the `packages` array of your Pi settings file:
 A local checkout works the same way (`"packages": ["/absolute/path/to/pi-ras-compact"]`). Pi takes the
 last non-undefined `session_before_compact` result, so keep this package last in `packages[]`.
 
+The two surfaces do not carry the same files. Besides `package.json`, which npm always includes
+regardless of the `files` list, the `files` allowlist in `package.json` names what else the npm
+tarball carries: `src/`, `config/`, `decision-service/server.py`,
+`decision-service/candidates.py`, `decision-service/clm_schema.py`, `decision-service/CLM-LICENSE`,
+`decision-service/README.md`, the root `README.md`, `LICENSE` and `VENDORED.md`. The GitHub
+repository is the standalone source export and carries `test/`, `docs/` and `scripts/` as well, so
+the testing and script material below applies to a source checkout or the source export, not to an
+npm-only installation. A procedure below that names a file neither
+surface carries, and does not have the reader create it, is kept from the private development
+checkout for reference: it documents how that work was done, and cannot be re-run from the export as
+it stands. Where the procedure instead has the reader create an optional file, such as the sibling
+detector config further down, the shipped loader reads it and the procedure runs as written.
+
 - **API key:** the hosted backend reads `TYPESAFE_API_KEY` from the environment at call time.
   Export it in the shell that starts Pi (a profile or an equivalent secrets file sourced there).
   The endpoint is fixed in `src/client/jev-client.ts`.
@@ -106,11 +119,15 @@ last non-undefined `session_before_compact` result, so keep this package last in
   - `src/client/` holds the config, HTTP and telemetry;
   - `src/core/` is harness-neutral;
   - `src/pi/extension.ts` is the Pi hook.
-- **Tests:** `npm test` from the package root. It unsets telemetry eval overrides, runs the
-  unit files, the production-identity byte guard and the cache-controller acceptance at Node
-  `--test-concurrency=4`, then the offline RTX archive check. Focused commands, live harnesses
-  that are not part of that run, and how to inspect an identity diff without regenerating the
-  golden are in `docs/testing.md`. Telemetry eval overrides belong only to dedicated eval harnesses.
+- **Tests:** these instructions need a source checkout or the source export
+  (`pi install git:github.com/rasatpetabit/pi-ras-compact`), because the npm tarball carries neither
+  `test/`, `docs/` nor `scripts/`. There, `npm test` runs from the package root. It unsets telemetry
+  eval overrides and runs the unit and contract test files at Node `--test-concurrency=4`; the
+  production-identity byte guard, the cache-controller acceptance and the offline RTX archive check
+  need the private `eval/` tree, which this standalone source export does not carry, and are not
+  part of its run. Focused commands, live harnesses that are not part of that run, and how to
+  inspect an identity diff without regenerating the golden are in `docs/testing.md`, which the
+  source export also carries. Telemetry eval overrides belong only to dedicated eval harnesses.
 
 ## Analysing compaction decisions
 
@@ -143,9 +160,12 @@ hash into the Pi session file (one `<ts>_<session_id>.jsonl` per session under P
 
 **Live vs eval.** Every row carries `source`: `"live"` by default, `"eval"` when the process has
 `JEV_TELEMETRY_SOURCE=eval`. Every eval harness under `eval/` and every eval-driving script
-under `scripts/` sets it unless the caller already did. An eval process never writes the
+under `scripts/` sets it unless the caller already did; the `eval/` tree is not exported into this
+standalone package (`scripts/export-public-release.mts` excludes any `eval` path segment). An eval
+process never writes the
 live directory: a row aimed there lands in `$JEV_TELEMETRY_EVAL_DIR`, or `~/.local/state/jev/eval/`
-when that variable is unset. `jev-ledger.py --source eval|all` therefore reads both `--dir` and
+when that variable is unset. `jev-ledger.py` (a helper script this standalone package does not ship)
+with `--source eval|all` therefore reads both `--dir` and
 `--dir/eval/`, and `--source live` reads only `--dir`. Both are environment variables, not config keys, because older
 live sessions validate config keys strictly. Historical rows (before `source`) are never
 rewritten. `jev-ledger.py` classifies them:
@@ -161,7 +181,8 @@ the last hour are never deleted or compressed. These are code defaults in `src/c
 Telemetry is asynchronous and never awaited on the call path. It never throws and never changes
 a compaction or a detector decision.
 
-**Joined view.** `scripts/jev-ledger.py` (python3 stdlib) reads every ledger, `.gz` siblings
+**Joined view.** `scripts/jev-ledger.py` (python3 stdlib; a helper script this standalone package
+does not ship) reads every ledger, `.gz` siblings
 included. It is read-only. `table` has one row per attempt. Rows that share an `attempt_id` (a
 failed pass and its retry) collapse to the terminal one, and `ledger_rows` counts them. `reason`
 is printed only if it is a known code-authored value and is `other` otherwise. The free-text
@@ -188,7 +209,9 @@ never printed.
 The independent sibling `config/jev.detector.toml` is optional: absent, malformed or
 `mode = "off"` leaves the detector off. Malformed input emits one sanitized stderr
 note per path per process and does not invalidate compaction config. `active` uses the optional native one-shot request capability, with fresh warrant/snapshot gates.
-The existing detector config is shipped; new controller activation is separate.
+The existing detector config is supported, but the optional `config/jev.detector.toml` file itself
+is not part of this standalone package, which ships only `config/jev.toml` and
+`config/jev.controller.toml`; new controller activation is separate.
 
 For future authorized collection, the entire required configuration is:
 
@@ -337,12 +360,15 @@ its own port 18360 outside the evaluation relays' 18340–18352), through
 `jev-local-relay.service` at `127.0.0.1:18390`.
 
 - **Config:** `config/jev.backend.toml`, merged over `jev.toml` and `jev.overlay.toml` by this code
-  only. A Pi session that started before the change never reads it and keeps TypeSafe until it
+  only. This standalone package ships `config/jev.toml`; `config/jev.backend.toml` and
+  `config/jev.overlay.toml` are not part of it. A Pi session
+  that started before the change never reads `config/jev.backend.toml` and keeps TypeSafe until it
   restarts; that is intended, because older code rejects the new keys. `rm config/jev.backend.toml`
   returns every session to TypeSafe at its next compaction.
-- **Transport:** `jev-local-relay.service` (user unit on the client host, `systemd/`) serves
+- **Transport:** `jev-local-relay.service` (user unit on the client host, `systemd/`, that path not
+  shipped in this standalone package) serves
   `http://127.0.0.1:18390` and runs each request as `curl` on the gpu-host over its own persistent ssh
-  master (`relay/ssh_exec_relay.py`). The gpu-host refuses ssh TCP forwarding and the service
+  master (`relay/ssh_exec_relay.py`, likewise not shipped here). The gpu-host refuses ssh TCP forwarding and the service
   listens on loopback only; neither is changed. At most 8 requests in flight across all sessions: one
   more gets a fast 503, so an overlapping compaction falls back to TypeSafe at once.
 - **Cost:** a real compaction is not like the benchmarks. Production compactions (hosted Jev,
@@ -374,19 +400,26 @@ its own port 18360 outside the evaluation relays' 18340–18352), through
 - **Measure:** `scripts/replay-local.mts <transcript.jsonl> <contextWindow> --endpoint
   http://127.0.0.1:18390/v1/systemone-local [--inflight N] [--dump out.jsonl]` replays a session's real
   compactions through `handleCompact` against the local service only (the hosted fallback is forced off).
+  `scripts/replay-local.mts` is not shipped in this standalone package.
 
 ## Public evaluation adapters
 
 Run `scripts/external-bench.py` against cleaned LongMemEval-S for blind evidence retention,
 or `scripts/compactbench-eval.py` with a pinned CompactBench checkout for its native scoring.
-Both invoke this package's actual `compactSpan` through `external-compact.mts`. Future questions,
+Both invoke this package's actual `compactSpan` through `external-compact.mts`. Neither the source
+export nor the npm tarball ships those three scripts: the source export's `scripts/` holds only
+`backend-label-samples.mts`, `tree-hash.ts` and the release export/verify pair, and the npm
+tarball carries no `scripts/` directory at all. The two commands below are therefore a
+private-checkout procedure, retained here for reference: neither a source export nor an npm
+installation can run them as it stands. Future questions,
 gold answers, evidence labels and semantic answer-session IDs never enter the compactor.
 LongMemEval evidence recall is a diagnostic; it is **not** the official QA score.
 
 Create a separate Python environment with the pinned CompactBench package, `tiktoken`, `openai`,
 `pytest` and `pytest-asyncio`; it does not alter the serving environment. The September evaluation
 pins CompactBench to `b2bb0e2254010e7842801b9101e56fd9a6542615` and cleaned LongMemEval to
-`98d7416c24c778c2fee6e6f3006e7a073259d48f`. Commands run from the package root:
+`98d7416c24c778c2fee6e6f3006e7a073259d48f`. Commands run from that private checkout's package
+root:
 
 ```sh
 python scripts/external-bench.py \
@@ -509,7 +542,10 @@ If a revert is unavoidable:
    table if step 4 above removed it.
 3. `git -C <the repository that ships this package> revert -m 1 <the jev-native merge commit>`
 4. `cd pi-jev && npm ci --prefer-offline`, which restores the wrapper's
-   `@alexlikevibe/pi-jev` dependency.
+   `@alexlikevibe/pi-jev` dependency. In the tree as it stands today `@alexlikevibe/pi-jev` is not a
+   locked dependency and only selected code from that former dependency is vendored under
+   `src/vendor/pi-jev/` (see `VENDORED.md`), so check the reverted tree's own `package.json` and
+   lockfile before assuming either layout.
 5. `/reload` (or restart) each running Pi session. Sessions keep the extension they loaded until
    then.
 
